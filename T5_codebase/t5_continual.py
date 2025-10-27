@@ -15,18 +15,18 @@ from sklearn.metrics import matthews_corrcoef, f1_score
 import torch.nn.functional as F
 
 class ResMLP(torch.nn.Module):
-    def __init__(self, 
+    def __init__(self,
                  bottleneck_size,
                  module_type='MLP1',
                  emb_dimension=512,
                  residual=True,
-                 layer_norm=False,  # # add to help stabilize prompt embeddings and improve training stability
+                 layer_norm=False,  # NEW: add to help stabilize prompt embeddings and improve training stability
                  ):
         """MLP class for soft prompt re-parameterization. MLP can have a Residual connection.
         Args:
             bottleneck_size (int): Dimension of the MLP bottlenack.
-            module_type (str, optional): Type of MLP to be used. 
-                Currently supports 1-layer and 2-layer MLPs, and simple transformer layer ('MLP1'/'MLP2'/'transformer'). 
+            module_type (str, optional): Type of MLP to be used.
+                Currently supports 1-layer and 2-layer MLPs, and simple transformer layer ('MLP1'/'MLP2'/'transformer').
                 Defaults to 'MLP1'.
             emb_dimension (int, optional): Dimension of T5 model embeddings. Defaults to 512 (T5-small embedding dimension).
             residual (bool, optional): Whether to use residual connection in MLP. Defaults to True.
@@ -95,13 +95,12 @@ class T5ContinualLearner:
                  weight_decay_mlp=None,
                  get_test_subset=True,
                  memory_perc=0.0,
-                 # ==== NEW: Added three new arguments ====
-                 mechanism="pp",  # Type of mechanism: pp = baseline, a = selective training, b = selective concatenation
-                 strategy="recent",  # Strategy for selecting which old prompts to use (recent/similar/dissimilar)
-                 select_k=0,  # Number (K) of old prompts to select according to the chosen strategy
-                 # ==== END NEW ====
+                 # === 新增三参 ===
+                 mechanism="pp",
+                 strategy="recent",
+                 select_k=0,
                  ):
-        
+
         """Class for CL & prompt tuning experiments with T5 model.
         Args:
             model_name (str): T5 model type to use (e.g. base/small/large etc.)
@@ -111,7 +110,7 @@ class T5ContinualLearner:
             prefix_len (int, optional): Prompt length to use. Defaults to 0 (i.e. no prompt).
             prefix_path (str, optional): Path to the pre-trained progressive prompt. Defaults to None.
             freeze_weights (bool, optional): Whether to freeze model weights. Defaults to True (prompt tuning setup).
-            freeze_except (str, optional): Freeze all weights except parameters matching this condition. 
+            freeze_except (str, optional): Freeze all weights except parameters matching this condition.
                 Defaults to 'shared' (freeze all weights except word embeddings).
             lr (float, optional): Learning rate. Defaults to 0.3.
             weight_decay (float, optional): Weight decay coefficient. Defaults to 1e-5.
@@ -123,35 +122,35 @@ class T5ContinualLearner:
             weight_decay_mlp (float, optional): Wight decay coefficient in MLP. Defaults to None.
             get_test_subset (bool, optional): Whether to create a test subset. Defaults to True.
             memory_perc (float, optional): Percentage of data saved for memory replay in CL settings. Defaults to 0.0.
-                 
-                 
+
+
             prefix_len (int, optional): Soft prompt length (only needed if virtual tokens are added to the vocab). Defaults to 0.
-            freeze_weights (bool, optional): Whether to freeze base model weights. 
+            freeze_weights (bool, optional): Whether to freeze base model weights.
                 Model weights need to be frozen for prompt tuning (i.e. True)! Defaults to False.
-            freeze_except (str, optional): If freeze_weights, do not freeze weights that contain this text. 
+            freeze_except (str, optional): If freeze_weights, do not freeze weights that contain this text.
                 Defaults to 'shared' (will avoid freezing word embeddings layer in T5).
             lr (float, optional): Prompt (model) learning rate. Defaults to 0.1.
             weight_decay (float, optional): Prompt (model) weight decay coefficient. Defaults to 0.00.
-            prompt_name (str, optional): Shared name for prompt virtual tokens (when added to the vocab). 
+            prompt_name (str, optional): Shared name for prompt virtual tokens (when added to the vocab).
                 Not used in the latest implementation. Defaults to 'PRE'.
-            
+
             prefix_MLP (str, optional): . Defaults to 'None'.
             mlp_bottleneck (int, optional): MLP bottleneck dimension. Defaults to 1000.
             weight_decay_mlp (float, optional): MLP weight decay coefficient. Defaults to 0.01.
             mlp_lr (float, optional): MLP learning rate. Defaults to 1e-4.
             mlp_layer_norm (bool, optional): Whether to use LN in MLP. Defaults to True.
-            
+
             early_stopping (bool, optional): Whether to select best paramteres via early stopping. Defaults to True.
             opt (str, optional): Optimizer to use. Curretnly AdamW and LAMB are supported. Defaults to 'AdamW'.
-        
+
             bottleneck_size (int): Dimension of the MLP bottlenack.
-            module_type (str, optional): Type of MLP to be used. 
+            module_type (str, optional): Type of MLP to be used.
                 Currently supports 1-layer and 2-layer MLPs ('MLP1' and 'MLP2'). Defaults to 'MLP1'.
             emb_dimension (int, optional): . Defaults to 512.
             layer_norm (bool, optional): . Defaults to True.
         """
-        
-        
+
+
         self.glue_datasets = ['cola', 'sst2', 'mrpc', 'qqp', 'stsb', 'mnli', \
                               'mnli_mismatched', 'mnli_matched', 'qnli', 'rte', 'wnli', 'ax']
         self.superglue_datasets = ['copa', 'boolq', 'wic', 'wsc', 'wsc_bool', 'cb', 'record', 'multirc', 'rte_superglue']
@@ -205,7 +204,7 @@ class T5ContinualLearner:
         if freeze_weights:
             print('Freezing weights')
             self.do_freeze_weights(except_condition=freeze_except)
-           
+
         self.prefix_len = prefix_len
         # Creating a trainable soft prompt
         if prefix_len>0:
@@ -217,9 +216,9 @@ class T5ContinualLearner:
             else: # initializing previous prompts from the path
                 print('Using pre-trained progressive prompt - ' + prefix_path)
                 self.previous_prompts = torch.tensor(np.load(prefix_path), requires_grad = False).to(self.device)
-        
+
         # Model to cuda
-        self.model.to(self.device) 
+        self.model.to(self.device)
         # Create MLP (if prompt re-parameterization is requested)
         # self.get_MLP(prefix_MLP, bottleneck_size) # adds prompt MLP reparametrization (and puts to cuda)
         self.get_MLP(prefix_MLP, bottleneck_size, layer_norm=mlp_layer_norm)
@@ -232,7 +231,7 @@ class T5ContinualLearner:
                                             task=self.task_list[0],
                                             mlp_lr=mlp_lr,
                                             weight_decay_mlp=weight_decay_mlp)
-        
+
         # Create best prompt/model copy for early stopping
         if self.early_stopping:
             if self.prefix_len>0:
@@ -249,7 +248,7 @@ class T5ContinualLearner:
 
         # ==== NEW: mechanism / strategy / selection & state tracking ====
         self.mechanism = mechanism              # "pp" = baseline Progressive Prompts, "a" = selective training, "b" = selective concatenation
-        self.strategy = strategy                # selection rule: "recent" | "similar" | "dissimilar"
+        self.strategy = strategy                # selection rule: "recent" | "similar"
         self.select_k = int(select_k)           # number of past tasks to select (e.g., Top-K or Recent-K)
 
         # Historical task "prototypes" (mean of prompt embeddings, normalized); order matches previous_prompts, newest first
@@ -266,8 +265,11 @@ class T5ContinualLearner:
         # Prototype (mean embedding) of the current task prompt; computed before training and added to history after training
         self._curr_task_proto = None
 
+        # Stores all task prefixes in order of training
+        self.prompt_bank = []                   # list[torch.Tensor(L, D)]
+        # ==== END NEW ====
 
-    # Create optimizer 
+    # Create optimizer
     def get_optimizer(self, lr, weight_decay,
                       task=None, mlp_lr=None, weight_decay_mlp=None): # task is used for MLP
 
@@ -301,16 +303,16 @@ class T5ContinualLearner:
         # This ensures selected past prompts (from selective training mechanism) are updated jointly
         if getattr(self, "trainable_old_prompts", None) is not None:
             optimizer_grouped_parameters.append({
-                "params": [self.trainable_old_prompts],     # add the Parameter for selected old prompts
-                "weight_decay": weight_decay,               # apply same weight decay as main model
-                "lr": lr,                                   # use same learning rate as current prompt
+                "params": [self.trainable_old_prompts],  # add the Parameter for selected old prompts
+                "weight_decay": weight_decay,  # apply same weight decay as main model
+                "lr": lr,  # use same learning rate as current prompt
             })
         # ==== END NEW ====
 
         optimizer = AdamW(optimizer_grouped_parameters, eps=1e-8)
         return optimizer
 
-    
+
     # Create MLP for prompt tuning
     def get_MLP(self, prefix_MLP, bottleneck_size, layer_norm=False):
         if prefix_MLP == 'None':
@@ -320,13 +322,14 @@ class T5ContinualLearner:
             N = self.model.encoder.embed_tokens.weight.shape[1]
             self.prefix_MLPs = {t: ResMLP(bottleneck_size=bottleneck_size,
                                           module_type=prefix_MLP,
-                                          layer_norm=layer_norm,            # enable LayerNorm to stabilize training and prevent activation drift in prompt embeddings
+                                          #layer_norm=layer_norm,
+                                          layer_norm=layer_norm,
                                           emb_dimension=N) for t in self.task_list}
         if self.prefix_MLPs!=None:
             for t in self.task_list:
                 self.prefix_MLPs[t].to(self.device)
 
-    
+
     # Initialize new task prompt from random vocab. tokens
     def init_new_prompt(self, prompt_len):
         model = self.model
@@ -341,7 +344,7 @@ class T5ContinualLearner:
         prompt_weigths = np.array(prompt_weigths)
         return prompt_weigths
 
-    
+
     # Concatenate newly learned prompt to the joint "Progressive Prompts"
     def progress_previous_prompts(self, task=None):
         if self.early_stopping: # use best val acc prompt & MLP
@@ -354,6 +357,9 @@ class T5ContinualLearner:
             new_prompt = new_prompt.detach().cpu().numpy()
 
         new_prompt = torch.tensor(new_prompt, requires_grad = False).to(self.device)
+
+        self.prompt_bank.append(new_prompt.detach().clone()) # NEW: record the prefix of a single task (used for “retrieve-by-task” chaining)
+
         self.previous_prompts = torch.concat([new_prompt, self.previous_prompts], axis=0)
         print('Updated progressive prompts ', self.previous_prompts.shape)
 
@@ -392,7 +398,7 @@ class T5ContinualLearner:
             self.model.load_state_dict(deepcopy(self.best_model))
             print("restored best model")
 
-            
+
     # Create Dictionary of task_name -> dataloader (for CL experiments)
     def get_tasks_data_dict(self, memory_perc=0):
         tasks_data_dict = {}
@@ -497,21 +503,23 @@ class T5ContinualLearner:
 
         reverse = (self.strategy == "similar")                      # if True -> sort descending
         order = sorted(idxs, key=lambda i: sims[i].item(), reverse=reverse)
-        # return order[:self.select_k]
 
+        # ==== REPLACE ====
+        # return order[:self.select_k]
+        # ==== WITH ====
         # Keep the best K by similarity, then restore chronological order (0 newest, larger index older)
         selected = order[:self.select_k]
-        selected = sorted(selected)
+        selected = sorted(selected)  # 保留历史顺序（0 最新，数字越大越旧）
         return selected
 
     '''
-    Slice self.previous_prompts (shape [T*prefix_len, d], newest task first)
-    into contiguous chunks for the given task indices and concatenate them.
+        Slice self.previous_prompts (shape [T*prefix_len, d], newest task first)
+        into contiguous chunks for the given task indices and concatenate them.
 
-    Returns a 2D tensor of shape [len(task_indices)*prefix_len, d], or None if empty.
-    '''
+        Returns a 2D tensor of shape [len(task_indices)*prefix_len, d], or None if empty.
+        '''
+
     def _slice_prev_by_task_indices(self, task_indices):
-
         if self.prefix_len <= 0 or self.previous_prompts.shape[0] == 0 or len(task_indices) == 0:
             return None
         chunks = []
@@ -522,16 +530,17 @@ class T5ContinualLearner:
         return torch.cat(chunks, dim=0) if len(chunks) > 0 else None
 
     '''
-    Build the 2D “old-prefix matrix” to concatenate before the current prompt,
-    depending on:
-      - self.mechanism (pp / a / b)
-      - self.concat_old_task_indices
-      - self.unfreeze_old_task_indices
-      - self.trainable_old_prompts / self._trainable_old_map
+        Build the 2D “old-prefix matrix” to concatenate before the current prompt,
+        depending on:
+          - self.mechanism (pp / a / b)
+          - self.concat_old_task_indices
+          - self.unfreeze_old_task_indices
+          - self.trainable_old_prompts / self._trainable_old_map
 
-    Returns:
-      - Tensor [N_old * prefix_len, d] or None if no history.
-    '''
+        Returns:
+          - Tensor [N_old * prefix_len, d] or None if no history.
+        '''
+
     def _get_prev_prefix_matrix(self):
 
         # No progressive mode or no history
@@ -575,6 +584,7 @@ class T5ContinualLearner:
     (4) Build trainable copies for the unfreezed old prompts (nn.Parameter) and record mapping.
     (5) Rebuild the optimizer to include any new trainable parameters.
     '''
+
     def prepare_for_task(self, task_id, train_loader, task_name=None):
         # (1) Prototype of current task
         self._curr_task_proto = self._compute_task_prototype(train_loader)
@@ -598,7 +608,7 @@ class T5ContinualLearner:
         else:
             raise ValueError(f"Unknown mechanism: {self.mechanism}")
 
-        # (4) Build trainable copies (for mechanism A)
+        # (4) Build trainable copies (for Mechanism A)
         self.trainable_old_prompts = None
         self._trainable_old_map = {}
 
@@ -625,7 +635,6 @@ class T5ContinualLearner:
                                             weight_decay_mlp=self.weight_decay_mlp)
 
         print(f"[{task_name}] mech={self.mechanism} | concat={self.concat_old_task_indices} | unfreeze={self.unfreeze_old_task_indices}")
-
     # ==== END NEW ====
 
     # Perform one train step for prompt tuning (following Lester et al.)
@@ -653,14 +662,15 @@ class T5ContinualLearner:
         else:
             prompt = model.prompt
 
+        # ==== REPLACE ====
         #if progressive:
         #    inputs_embeds = torch.concat([prompt.repeat(k, 1, 1),
         #                                  self.previous_prompts.repeat(k, 1, 1),
         #                                  inputs_embeds], axis=1)[:,:self.seq_len]
         #    full_prefix_len = self.previous_prompts.shape[0] + prompt.shape[0] # prefix including all previous tasks
-        # 替换
+        # ==== WITH ====
         if progressive:
-            prev_mat = self._get_prev_prefix_matrix()  # [Lprev, d] 或 None
+            prev_mat = self._get_prev_prefix_matrix()  # [Lprev, d] or None
             if prev_mat is not None and prev_mat.numel() > 0:
                 inputs_embeds = torch.concat([prompt.repeat(k, 1, 1),
                                               prev_mat.unsqueeze(0).repeat(k, 1, 1),
@@ -670,27 +680,36 @@ class T5ContinualLearner:
                 inputs_embeds = torch.concat([prompt.repeat(k, 1, 1),
                                               inputs_embeds], dim=1)[:, :self.seq_len]
                 full_prefix_len = prompt.shape[0]
-        # end
+        # ==== END ====
+
         else:
             inputs_embeds = torch.concat([prompt.repeat(k, 1, 1),
                                           inputs_embeds], axis=1)[:,:self.seq_len]
             full_prefix_len = prompt.shape[0]
 
-        source_mask_updated = torch.concat( (batch["source_mask"][0][0].repeat(k,full_prefix_len),
-                                             batch["source_mask"]), axis=1)[:,:self.seq_len]
+        # ==== REPLACE ====
+        # source_mask_updated = torch.concat( (batch["source_mask"][0][0].repeat(k,full_prefix_len),
+        #                                     batch["source_mask"]), axis=1)[:,:self.seq_len]
+        # ==== WITH ====
+        # Explicitly use all 1s as the prefix mask; match dtype and device with the original mask
+        prefix_mask = torch.ones((k, full_prefix_len),
+                                     dtype=batch["source_mask"].dtype,
+                                     device=self.device)
+        source_mask_updated = torch.cat([prefix_mask, batch["source_mask"]], dim=1)[:, :self.seq_len]
+        # ==== END ====
 
         encoder_outputs = model.encoder(
                                 attention_mask=source_mask_updated,
                                 inputs_embeds=inputs_embeds,
-                                head_mask=None,  
-                                output_attentions=None,  
-                                output_hidden_states=None, 
-                                return_dict=None,  
+                                head_mask=None,
+                                output_attentions=None,
+                                output_hidden_states=None,
+                                return_dict=None,
                             )
 
         outputs = model(
             input_ids=batch["source_ids"],
-            attention_mask=source_mask_updated, 
+            attention_mask=source_mask_updated,
             labels=lm_labels,
             decoder_attention_mask=batch['target_mask'],
             encoder_outputs=encoder_outputs,
@@ -809,13 +828,29 @@ class T5ContinualLearner:
             inputs_embeds = model.encoder.embed_tokens(batch["source_ids"]).to(self.device)
 
             if prompt!=None:
-                k = inputs_embeds.shape[0]
-                inputs_embeds = torch.concat([prompt.repeat(k, 1, 1),
-                                              inputs_embeds], axis=1)[:,:self.seq_len]
+                # ==== REPLACE ====
+                # k = inputs_embeds.shape[0]
+                # inputs_embeds = torch.concat([prompt.repeat(k, 1, 1),
+                #                              inputs_embeds], axis=1)[:,:self.seq_len]
 
-                full_prefix_len = prompt.shape[0] # prompt is inputted by user
-                source_mask_updated = torch.concat( (batch["source_mask"][0][0].repeat(k,full_prefix_len),
-                                                     batch["source_mask"]), axis=1)[:,:self.seq_len]
+                # full_prefix_len = prompt.shape[0] # prompt is inputted by user
+                # source_mask_updated = torch.concat( (batch["source_mask"][0][0].repeat(k,full_prefix_len),
+                #                                     batch["source_mask"]), axis=1)[:,:self.seq_len]
+                k = inputs_embeds.shape[0]
+                # ==== WITH ====
+                inputs_embeds = torch.cat([prompt.repeat(k, 1, 1),
+                                           inputs_embeds], dim=1)[:, :self.seq_len]
+
+                full_prefix_len = prompt.shape[0]  # length of the input prompt
+                prefix_mask = torch.ones((k, full_prefix_len),
+                                         dtype=batch["source_mask"].dtype,
+                                         device=self.device)
+                source_mask_updated = torch.cat([prefix_mask, batch["source_mask"]], dim=1)[:, :self.seq_len]
+                if i == 0 and prompt is not None:
+                    L = prompt.shape[0]
+                    kept = int(source_mask_updated[0, L:].sum().item())
+                    print(f"[VAL] task={task} | prefix_len={L} | kept_content_tokens={kept}")
+                # ==== END ====
 
             else: # full model fine tuning, no prompt added
                 source_mask_updated = batch["source_mask"]
@@ -824,10 +859,10 @@ class T5ContinualLearner:
             encoder_outputs = model.encoder(
                                     attention_mask=source_mask_updated,
                                     inputs_embeds=inputs_embeds,
-                                    head_mask=None,  
-                                    output_attentions=None, 
-                                    output_hidden_states=None,  
-                                    return_dict=None, 
+                                    head_mask=None,
+                                    output_attentions=None,
+                                    output_hidden_states=None,
+                                    return_dict=None,
                                 )
 
             outs = model.generate(
@@ -860,7 +895,7 @@ class T5ContinualLearner:
                 corr += np.sum([self.normalize_text(x)==self.normalize_text(y) for x,y in zip(dec, targets)])
                 total += batch['source_ids'].shape[0]
 
-            
+
         if task=='cola':
             return matthews_corrcoef(y_true, y_pred)
 
@@ -946,7 +981,7 @@ class T5ContinualLearner:
             self.optimizer.zero_grad()
 
 
-    
+
     # Perform training on a single task
     def train_one_task(self,
                        task,
@@ -983,11 +1018,11 @@ class T5ContinualLearner:
 
         val_acc = []
 
-        # ==== NEW: before starting epochs, prepare selection and optimizer ===
+        # ==== NEW: before starting epochs, prepare selection and optimizer ====
         self.prepare_for_task(task_id=self.task_list.index(task),
                               train_loader=dataloader_train,
                               task_name=task)
-        # ==== END NEW ====
+        # ==== END ====
 
         for epoch in range(epochs):
             print(epoch)
@@ -1000,7 +1035,7 @@ class T5ContinualLearner:
 
 
             for i, batch in enumerate(tqdm(dataloader_train)):
-                batch = {k:batch[k].to(self.device) for k in batch}
+                batch = {k:batch[k].to('cuda') for k in batch}
 
                 if self.prefix_len>0: # prompt tuning
                     loss = self.train_step_lester(batch,
@@ -1030,7 +1065,6 @@ class T5ContinualLearner:
             #        prompt = None
             #if progressive:
             #    prompt = torch.concat([prompt, self.previous_prompts], axis=0)
-
             # ==== WITH ====
             if self.prefix_MLPs != None:
                 mlp.eval()
@@ -1048,25 +1082,55 @@ class T5ContinualLearner:
             else:
                 prompt = new_prompt  # Non-progressive mode: only use the new prompt (or None)
 
-            # ==== END NEW: validation remains unchanged below: evaluate using the selected prompt ====
-            if epoch%eval_every_N == 0:
+            if epoch % eval_every_N == 0:
+                # Construct the “current epoch” combination (can include trainable old blocks in Mechanism A)
+                if self.prefix_MLPs is not None:
+                    mlp.eval()
+                    new_prompt = mlp(model.prompt)
+                else:
+                    new_prompt = model.prompt if self.prefix_len > 0 else None
+
+                prompt_current_epoch = None
+                if progressive and new_prompt is not None:
+                    # returns the old-block combination corresponding to A/B/pp (A includes trainable copies)
+                    prev_mat = self._get_prev_prefix_matrix()
+
+                    if prev_mat is not None and prev_mat.numel() > 0:
+                        prompt_current_epoch = torch.cat([new_prompt, prev_mat], dim=0)
+                    else:
+                        prompt_current_epoch = new_prompt
+                else:
+                    prompt_current_epoch = new_prompt
+
                 overall_acc = []
                 if eval_on_all_tasks:
-                    # eval current model/prompt on all tasks (for approaches that suffer from catastrophic forgetting)
                     for eval_task in self.task_list:
+                        if eval_task == task:
+                            # Current task: use the “current epoch combination” to observe Mechanism A’s immediate effect
+                            prompt_for_task = prompt_current_epoch
+                        else:
+                            # Other tasks: use the evaluation chain according to the mechanism
+                            prompt_for_task = self.get_eval_prompt_for_task(eval_task)
+
                         acc = self.validate(self.tasks_data_dict[eval_task]['val'],
                                             eval_task,
-                                            prompt=prompt, target_len=self.task_to_target_len[eval_task],
+                                            prompt=prompt_for_task,
+                                            target_len=self.task_to_target_len[eval_task],
                                             print_outputs=False)
                         overall_acc.append(np.mean(acc))
-                        if eval_task==task: # record val accuracy for the current task
+                        if eval_task == task:
                             val_acc.append(np.mean(acc))
                     acc = np.mean(overall_acc)
                 else:
+                    # Evaluate only the current task: must use the current epoch combination so Mechanism A reflects
+                    # the immediate benefit of updated old blocks
+                    prompt_for_task = prompt_current_epoch
                     acc = self.validate(dataloader_val, task,
-                                        prompt=prompt, target_len=target_len, print_outputs=True)
+                                        prompt=prompt_for_task, target_len=target_len, print_outputs=True)
+                    # ==== END ====
+
                     if task in ['record', 'cb'] or (task=='multirc' and self.multirc_idx!=None):
-                        acc = np.mean(acc) # averaging 2 scores
+                        acc = np.mean(acc)  # averaging 2 scores
                     val_acc.append(acc)
 
                 if self.early_stopping:
@@ -1074,7 +1138,7 @@ class T5ContinualLearner:
                 print(epoch, task, '->', val_acc[-1])
 
         if progressive:
-            # ==== REPLACE THE FOLLOWING ====
+            # ==== REPLACE ====
             # self.progress_previous_prompts(task=task)
 
             # ==== WITH ====
@@ -1099,7 +1163,7 @@ class T5ContinualLearner:
                 self.restore_best_model()
         return val_acc
 
-    
+
     # Train model continually
     def train_continual(self,
                         task_list,
@@ -1128,7 +1192,7 @@ class T5ContinualLearner:
 
             print('Calculating test acc ...')
             if self.get_test_subset:
-                # ==== REPLACE THE FOLLOWING ====
+                # ==== REPLACE ====
                 #if progressive:
                 #    curr_prompt = torch.tensor(self.previous_prompts, requires_grad=False).to(self.device)
                 #else:
@@ -1158,17 +1222,27 @@ class T5ContinualLearner:
                     # eval test accuracy for all tasks
                     results_dict['test'][num] = {}
                     for test_task in task_list:
+                        # ==== NEW: Retrieve the appropriate evaluation prompt for each test task ====
+                        # this ensures that the correct prefix chain or selection mechanism is used for evaluation
+                        prompt_for_task = self.get_eval_prompt_for_task(test_task)
+                        # ==== END ====
                         acc = self.validate(self.tasks_data_dict[test_task]['test'],
                                             test_task,
-                                            curr_prompt,
+                                            #curr_prompt,
+                                            prompt_for_task,
                                             self.task_to_target_len[test_task],
                                             print_outputs=True)
                         results_dict['test'][num][test_task] = acc
 
                 else:
+                    # ==== NEW: Retrieve the evaluation prompt for the current task only ====
+                    # used when not evaluating all tasks after each training step
+                    prompt_for_task = self.get_eval_prompt_for_task(task)
+                    # ==== END ====
                     acc = self.validate(self.tasks_data_dict[task]['test'],
                                         task,
-                                        curr_prompt,
+                                        #curr_prompt,
+                                        prompt_for_task,
                                         self.task_to_target_len[task],
                                         print_outputs=True)
                     results_dict['test'][task] = acc
@@ -1261,4 +1335,92 @@ class T5ContinualLearner:
                 end = start + self.prefix_len
                 # Shape alignment: seg is [prefix_len, d]
                 self.previous_prompts[start:end] = seg
-    # ==== END NEW ====
+
+    """
+    Returns the prefix chain to be used when evaluating a given task:
+    [p_task, p_{task-1}, ..., p_1]
+    """
+    def get_prompt_chain_for_task(self, task):
+        idx = self.task_list.index(task)
+        if idx >= len(self.prompt_bank):
+            return None  # Zero-shot evaluation when the current task has not yet been trained
+        chain = torch.cat(list(reversed(self.prompt_bank[:idx + 1])), dim=0)
+        return chain.to(self.device)
+
+    """
+    Returns the prefix used during evaluation:
+      - "pp" / "a": use the full chain (provides fair, stable evaluation and reflects
+                    Mechanism A’s updated old blocks)
+      - "b": concatenate only the current task and the selected historical tasks
+             (based on selection strategy and select_k)
+    """
+    def get_eval_prompt_for_task(self, task):
+        idx = self.task_list.index(task)
+        if idx >= len(self.prompt_bank):
+            return None  # Zero-shot evaluation
+
+        L = self.prefix_len
+
+        # Mechanism A uses consecutive slices from previous_prompts (latest first)
+        if self.mechanism == "a":
+            # Determine the number of trained blocks in previous_prompts to match the updated history
+            trained = 0 if L == 0 else (self.previous_prompts.shape[0] // L)
+            if trained == 0:
+                return None
+            pos_prev = trained - 1 - idx  # Block position in previous_prompts (0 = most recent)
+            pos_prev = max(0, min(pos_prev, trained - 1))  # Safety clamp
+            start = pos_prev * L  # Start from p_task
+            end = trained * L  # End at p_1
+            chain = self.previous_prompts[start:end]
+            return chain.to(self.device)
+
+        # For PP: still use the full chain from prompt_bank
+        full_chain = self.get_prompt_chain_for_task(task)
+        if self.mechanism == "pp" or self.select_k <= 0:
+            return full_chain
+
+        # Mechanism B: concatenate only the current prompt + selected old tasks
+        # Total number of completed tasks (= length of prompt_bank)
+        trained = len(self.prompt_bank)
+
+        # In previous_prompts/task_prototypes (latest first),
+        # find the current test task’s position (0 = newest, trained-1 = oldest)
+        pos_prev = trained - 1 - idx
+
+        # Retrieve current task’s prototype (stored in task_prototypes; latest first)
+        if pos_prev < 0 or pos_prev >= len(self.task_prototypes):
+            # If prototype missing, fall back to the full chain
+            return full_chain
+        curr_proto = self.task_prototypes[pos_prev]
+
+        # Only allow tasks older than the current one to be candidates
+        # In the “latest-first” coordinate system, this corresponds to pos_prev+1..trained-1
+        cand_prev_idx = list(range(pos_prev + 1, trained))
+        if len(cand_prev_idx) == 0:
+            return self.prompt_bank[idx].to(self.device)  # Only current prompt available
+
+        # Select K old tasks according to the specified strategy (in “latest-first” order)
+        if self.strategy == "recent":
+            selected_prev = cand_prev_idx[:self.select_k]
+        else:
+            protos = torch.stack([self.task_prototypes[i] for i in cand_prev_idx])
+            sims = torch.mv(protos, curr_proto)  # Cosine similarity (all normalized)
+            reverse = (self.strategy == "similar")  # Similar = descending order
+            order = sorted(range(len(cand_prev_idx)),
+                           key=lambda k: sims[k].item(),
+                           reverse=reverse)
+            selected_prev = [cand_prev_idx[k] for k in order[:self.select_k]]
+
+        # Map from “latest-first” indices back to “chronological” task indices (oldest → newest)
+        # Mapping: old_task_idx = trained - 1 - selected_prev_idx
+        selected_task_idx = [trained - 1 - i for i in selected_prev]
+        # Keep only strictly older tasks for safety
+        selected_task_idx = [i for i in selected_task_idx if i < idx]
+
+        # Assemble the chain: [p_task] + selected old tasks
+        # Order: from most recent to oldest for effective reuse
+        parts = [self.prompt_bank[idx]] + [
+            self.prompt_bank[i] for i in sorted(selected_task_idx, reverse=True)
+        ]
+        return torch.cat(parts, dim=0).to(self.device)
+    # ==== END ====

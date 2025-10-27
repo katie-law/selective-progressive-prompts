@@ -5,9 +5,9 @@ from tqdm.auto import tqdm
 import logging, os, argparse
 
 import random
-torch.manual_seed(42)
-np.random.seed(42)
-random.seed(42)
+torch.manual_seed(41)
+np.random.seed(41)
+random.seed(41)
 torch.backends.cudnn.deterministic = True
 torch.backends.cudnn.benchmark = False
 
@@ -19,6 +19,9 @@ def main(args):
     if not os.path.exists(save_path):
         os.mkdir(save_path)
     task_list = args.task_list
+
+    import time
+    start_time = time.time()
 
     model_name = args.model_name
     continual_learner = T5ContinualLearner(model_name,
@@ -69,6 +72,10 @@ def main(args):
                                                         )
         np.save(os.path.join(save_path, 'results_dict.npy'), results_dict)
         np.save(os.path.join(save_path, 'prompts.npy'), continual_learner.previous_prompts.detach().cpu().numpy())
+
+    end_time = time.time()
+    elapsed = end_time - start_time
+    print(f"\n=== Total training time: {elapsed / 60:.2f} minutes ({elapsed:.1f} seconds) ===")
 
 
 
@@ -255,8 +262,7 @@ if __name__ == "__main__":
         type=str,
         help="Which old prompts to select",
         default="recent",
-        choices=["recent", "similar", "dissimilar"]
-    )
+        choices=["recent", "similar"])
 
     parser.add_argument(
         "--select_k",
